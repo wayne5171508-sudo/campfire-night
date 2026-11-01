@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#120806">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>營火之夜</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root { --bg:#120806; --ink:#fff3e6; --dim:#c9a98c; --fire:#ff7a1a; --fire2:#ffb000; --red:#ff2e3d; --card:rgba(30,14,9,.88); --line:rgba(255,190,130,.2); }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { margin:0; min-height:100%; background:var(--bg); color:var(--ink); font-family:"Noto Sans TC",-apple-system,"PingFang TC",sans-serif; overscroll-behavior:none; user-select:none; -webkit-user-select:none; }
+body { min-height:100dvh; background:radial-gradient(ellipse 120% 60% at 50% 115%,rgba(255,110,20,.38),transparent 60%),radial-gradient(ellipse 80% 40% at 50% 105%,rgba(255,190,60,.25),transparent 60%),var(--bg); background-attachment:fixed; }
+body::before { content:''; position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse 70% 35% at 50% 108%,rgba(255,140,40,.35),transparent 70%); animation:flick 2.6s ease-in-out infinite alternate; }
+@keyframes flick { 0% { opacity:.6; } 40% { opacity:1; } 70% { opacity:.75; } 100% { opacity:.95; } }
+button { font:inherit; color:inherit; border:1.5px solid var(--line); background:rgba(255,255,255,.06); border-radius:16px; padding:14px 16px; cursor:pointer; font-weight:700; }
+button:active { transform:scale(.96); }
+button.main { background:linear-gradient(180deg,#ff8a2a,#d9420b); border-color:#ffc27a; color:#fff; box-shadow:0 6px 30px rgba(255,100,20,.45); text-shadow:0 1px 2px rgba(0,0,0,.3); }
+button.ghost { background:transparent; }
+button.on { border-color:var(--fire2); background:rgba(255,176,0,.18); }
+input { font:inherit; color:var(--ink); background:rgba(0,0,0,.35); border:1.5px solid var(--line); border-radius:12px; padding:11px 12px; width:100%; outline:none; font-weight:700; }
+input:focus { border-color:var(--fire); }
+#app { max-width:520px; margin:0 auto; padding:max(14px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom)); position:relative; }
+.top { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+.top .t { flex:1; font-weight:900; font-size:18px; letter-spacing:1px; }
+.top button { padding:8px 12px; font-size:14px; border-radius:12px; }
+h1 { font-size:46px; font-weight:900; text-align:center; margin:14px 0 4px; letter-spacing:4px; background:linear-gradient(180deg,#fff2c0,#ff9a2a 55%,#e8400c); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 0 18px rgba(255,120,20,.5)); }
+h2 { font-size:28px; font-weight:900; text-align:center; margin:4px 0; }
+.sub { color:var(--dim); text-align:center; font-size:14px; line-height:1.7; margin:0; }
+.col { display:flex; flex-direction:column; gap:12px; }
+.row { display:flex; gap:10px; } .row > * { flex:1; }
+.big { font-size:28px; padding:22px; border-radius:22px; }
+.huge { font-size:clamp(48px,16vw,96px); font-weight:900; text-align:center; line-height:1.1; }
+.card { background:var(--card); border:1.5px solid var(--line); border-radius:22px; padding:18px; }
+.lbl { font-size:13px; color:var(--dim); margin:4px 0 6px; font-weight:700; }
+.seg { display:flex; flex-wrap:wrap; gap:6px; } .seg button { flex:1; padding:10px 8px; font-size:14px; }
+.plist { display:flex; flex-direction:column; gap:8px; }
+.prow { display:flex; gap:8px; align-items:center; } .prow input { flex:1; } .prow button { padding:10px 12px; font-size:14px; white-space:nowrap; }
+.names { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.names button { padding:16px 6px; font-size:17px; }
+.names button.sel { background:linear-gradient(180deg,#ff8a2a,#d9420b); border-color:#ffc27a; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; } .chips button { padding:8px 10px; font-size:13px; border-radius:20px; }
+.q { font-size:clamp(26px,7.5vw,38px); font-weight:900; text-align:center; line-height:1.35; padding:8px 4px; }
+.tag { display:inline-block; font-size:13px; padding:4px 12px; border-radius:20px; background:rgba(255,140,40,.18); color:var(--fire2); font-weight:700; }
+.center { text-align:center; }
+.roul { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+.roul div { border:2px solid var(--line); border-radius:14px; padding:12px 2px; text-align:center; font-weight:900; font-size:15px; transition:all .08s; }
+.roul div b { display:block; font-size:24px; }
+.roul div.hi { border-color:#ffd27a; background:linear-gradient(180deg,#ff8a2a,#c9350a); transform:scale(1.08); box-shadow:0 0 24px rgba(255,120,20,.7); }
+.timer { height:14px; border-radius:8px; background:rgba(255,255,255,.1); overflow:hidden; }
+.timer i { display:block; height:100%; background:linear-gradient(90deg,#ffb000,#ff2e3d); border-radius:8px; }
+.keypad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .keypad button { font-size:28px; padding:16px 0; }
+.board { display:flex; flex-direction:column; gap:6px; }
+.board div { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; background:rgba(255,255,255,.05); }
+.board div b { flex:1; font-size:17px; } .board .bar { height:6px; border-radius:4px; background:linear-gradient(90deg,#ffb000,#ff2e3d); }
+.flash { position:fixed; inset:0; z-index:50; pointer-events:none; }
+.overlay { position:fixed; inset:0; z-index:40; display:none; align-items:center; justify-content:center; padding:16px; background:rgba(8,3,2,.78); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+.overlay.show { display:flex; }
+.overlay .card { width:100%; max-width:480px; max-height:92dvh; overflow-y:auto; display:flex; flex-direction:column; gap:12px; }
+#toast { position:fixed; left:50%; bottom:max(28px,env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:60; background:rgba(20,8,5,.94); border:1.5px solid var(--line); padding:10px 18px; border-radius:24px; font-size:15px; font-weight:700; display:none; max-width:90vw; text-align:center; }
+.wheel { width:min(86vw,380px); height:min(86vw,380px); display:block; margin:0 auto; }
+.pulse { animation:pulse .5s ease-in-out infinite alternate; } @keyframes pulse { to { transform:scale(1.06); } }
+.shake { animation:shk .12s linear infinite; } @keyframes shk { 25% { transform:translate(3px,-2px); } 75% { transform:translate(-3px,2px); } }
+.note { font-size:12.5px; color:var(--dim); line-height:1.7; border:1px dashed var(--line); border-radius:12px; padding:10px 12px; }
+a.back { color:var(--dim); font-size:13px; text-align:center; text-decoration:none; display:block; }
+</style>
+</head>
+<body>
+<div id="app"><div id="view"></div></div>
+<div id="ov" class="overlay"><div class="card" id="ovBox"></div></div>
+<div id="toast"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ================= 題庫 =================
+const AMT = [{ n: '抿一口', p: 1, e: '💧' }, { n: '一口', p: 2, e: '🍺' }, { n: '半杯', p: 4, e: '🍻' }, { n: '乾杯', p: 8, e: '🔥' }];
+const WEIGHTS = { mild: [5, 4, 1, 0], normal: [3, 4, 2, 1], crazy: [1, 3, 3, 2] };
+const SUBS = ['做 10 下伏地挺身', '深蹲 15 下', '吃一口大家指定的東西', '讓大家在你手上畫一筆', '對著營火大喊一句告白', '學一種動物叫 10 秒', '下一輪當全場的服務生', '用屁股寫自己的名字', '單腳站 30 秒', '講一個冷笑話，沒人笑再做 10 下深蹲'];
+const POINT_Q = ['誰最可能在露營時第一個睡著？', '誰最可能半夜偷吃宵夜？', '誰最可能喝醉後打電話給前任？', '誰最可能在帳篷裡打呼最大聲？', '誰最可能迷路走不回營地？', '誰最可能被蚊子叮最多包？', '誰最可能第一個喝掛？', '誰最可能在這群人裡偷偷暗戀別人？', '誰最可能明天早上記不得今晚發生什麼？', '誰最可能為了贏遊戲而作弊？', '誰最可能最晚才去洗澡？', '誰的手機裡最多不能給人看的照片？', '誰最可能突然在營火前唱起歌？', '誰最可能被鬼故事嚇到睡不著？', '誰最可能說「最後一杯」然後又喝五杯？', '誰最可能在這次露營脫單？', '誰最可能偷偷把別人的零食吃掉？', '誰最常已讀不回？', '誰最可能在群組裡潛水？', '誰最會撩人？', '誰最可能第一個結婚？', '誰最可能在 KTV 霸佔麥克風？', '誰最可能為了上廁所叫別人陪？', '誰最可能被路邊的流浪貓狗收服？', '誰的酒量最被高估？', '誰最可能一邊說不喝一邊喝最多？', '誰最可能被爸媽打電話查勤？', '誰最可能今晚說出秘密？', '誰最可能明天起床發現自己睡在帳篷外面？', '誰最適合當這群人的老大？', '誰最常遲到？', '誰最可能在網路上跟人吵架？', '誰最會說謊不臉紅？', '誰最可能偷偷喝別人的酒？', '誰最可能在營火前哭出來？', '誰最可能把烤肉烤焦？', '誰的前任最多？', '誰最可能一個人去旅行？', '誰最可能變成網紅？', '誰最可能今晚第一個跑去吐？'];
+const TRUTH_Q = ['在場的人裡，你覺得誰最好看？', '最近一次心動是什麼時候、對誰？', '你手機裡最後一張照片是什麼？要給大家看', '說一件你從來沒跟在場任何人說過的事', '你做過最丟臉的一件事是什麼？', '在場誰是你第一印象最差的人？', '你最後一次哭是因為什麼？', '你最想刪掉的一段黑歷史是什麼？', '如果要跟在場一個人交換人生，你選誰？', '你曾經偷偷討厭過在場的誰嗎？是誰？', '你的初吻是幾歲、在哪裡？', '說出你手機裡最常聯絡的三個人', '你暗戀過在場的誰嗎？', '你做過最瘋狂的一件事？', '你最近一次說謊是對誰、說什麼？', '你的理想型是在場的誰最接近？', '交往過最久的一段是多久？為什麼分手？', '如果只能帶在場一個人去荒島，你帶誰？', '你最受不了在場誰的哪個習慣？', '你最近一次喝醉做了什麼？', '你有沒有偷看過別人的手機？', '你覺得在場誰最會撩？', '說出一個你很羨慕在場某人的地方', '你曾經為了誰熬夜到天亮？', '你最近搜尋紀錄的最後一筆是什麼？', '你遇過最尷尬的約會是什麼？', '你的手機桌布是什麼？為什麼？', '在場誰最有可能是你的另一半類型？', '你做過最後悔的一個決定？', '如果今晚只能對一個人說真心話，你想對誰說什麼？'];
+const QUICK_C = ['說出一種露營會帶的東西', '說出一種酒', '說出一種水果', '說出一個台灣的縣市或地名', '說出一種動物', '說出一個便利商店賣的東西', '說出一首歌名', '說出一個卡通人物', '說出一種烤肉食材', '說出一個國家', '說出一種顏色', '說出一個身體部位', '說出一個明星或藝人', '說出一種交通工具', '說出一個運動項目', '說出一種飲料', '說出一個品牌', '說出一種蔬菜', '說出一個 App 名稱', '說出一種甜點', '說出一個電影名稱', '說出一種職業', '說出一種海裡的生物', '說出一種火鍋料', '說出一個夜市小吃', '說出一個三個字的成語開頭字', '說出一種會飛的東西', '說出一種廚房用品', '說出一種鞋子', '說出一個漫畫或動畫', '說出一種花', '說出一個樂器', '說出一種早餐', '說出一個在場的人的優點', '說出一種恐怖的東西', '說出一種會讓人想睡的東西', '說出一種調酒', '說出一個手機裡會有的東西'];
+const SPY_W = [['營火', '烤肉'], ['啤酒', '可樂'], ['帳篷', '蚊帳'], ['手電筒', '頭燈'], ['棉花糖', '巧克力'], ['香腸', '熱狗'], ['蚊子', '蒼蠅'], ['星星', '月亮'], ['登山', '健行'], ['溪邊', '海邊'], ['睡袋', '棉被'], ['泡麵', '拉麵'], ['初戀', '暗戀'], ['前任', '曖昧對象'], ['接吻', '擁抱'], ['夜店', 'KTV'], ['高鐵', '火車'], ['咖啡', '奶茶'], ['麻辣鍋', '薑母鴨'], ['火鍋', '燒烤'], ['鬼故事', '恐怖片'], ['露營車', '小木屋'], ['烤地瓜', '烤玉米'], ['蟑螂', '老鼠'], ['婚禮', '求婚'], ['生日', '聖誕節'], ['海灘', '泳池'], ['刺青', '耳洞'], ['威士忌', '高粱'], ['自拍', '合照'], ['宵夜', '早餐'], ['外送', '外帶']];
+// 突發事件：pick 由大家指認輸的人；all 全員；rand 隨機抽；timer 先倒數再指認
+const EVENTS = [
+  { t: '最後一個把手舉起來的人，喝！', k: 'pick' },
+  { t: '現在手上拿著手機的人，喝！', k: 'pick' },
+  { t: '敬營火！所有人一起抿一口', k: 'all' },
+  { t: '今天穿黑色衣服的人，全部喝', k: 'pick', multi: 1 },
+  { t: '天選之人：隨機抽一個人喝', k: 'rand', n: 1 },
+  { t: '雙人倒楣：隨機抽兩個人一起喝', k: 'rand', n: 2 },
+  { t: '最後一個摸到地板的人，喝！', k: 'pick' },
+  { t: '全部人一起猜拳，最後輸的人喝', k: 'pick' },
+  { t: '大家交換座位！最後一個坐下的人喝', k: 'pick' },
+  { t: '接下來 30 秒禁止說「我」，說到的人喝', k: 'timer', s: 30, multi: 1 },
+  { t: '安靜 20 秒！第一個發出聲音的人喝', k: 'timer', s: 20 },
+  { t: '接下來 30 秒不准笑，笑出來的人喝（大家盡量逗）', k: 'timer', s: 30, multi: 1 },
+  { t: '酒王特權：目前喝最多的人，指定一個人陪喝', k: 'pick', king: 1 },
+  { t: '名字最長的人喝（平手就一起喝）', k: 'pick', multi: 1 },
+  { t: '最晚到營地的人喝', k: 'pick' },
+  { t: '有男女朋友的人全部喝（單身的看戲）', k: 'pick', multi: 1 },
+  { t: '最近一個月有去夜店的人喝', k: 'pick', multi: 1 },
+  { t: '大家同時指向一個人：被指最多的喝', k: 'pick', multi: 1 },
+  { t: '手機給最安靜的人，由他指定一個人喝', k: 'pick' },
+  { t: '最先喝完手上飲料的人可以指定一個人喝', k: 'pick' },
+  { t: '戴眼鏡的人全部喝', k: 'pick', multi: 1 },
+  { t: '大家一起數到 3 比讚或倒讚，少數那邊全部喝', k: 'pick', multi: 1 },
+];
+
+// ================= 存檔 =================
+const KEY = 'campfire-night-v1';
+const defPlayers = () => [...Array(9)].map((_, i) => ({ name: '玩家' + (i + 1), pts: 0, losses: 0, subs: 0 }));
+let S = { players: defPlayers(), intensity: 'normal', cap: 30, round: 0, games: null, last: null, sinceEvent: 0, started: false };
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+// ================= 聲音 =================
+let ac = null, nb = null;
+function au() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } catch (e) {} }
+  if (ac && ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function tone(f, dur, g = .15, type = 'square', f2) {
+  if (!au()) return; const t = ac.currentTime, o = ac.createOscillator(), v = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(v); v.connect(ac.destination); o.start(t); o.stop(t + dur + .02);
+}
+function noise(dur, g = .5, f = 800) {
+  if (!au()) return; const t = ac.currentTime, s = ac.createBufferSource(), fl = ac.createBiquadFilter(), v = ac.createGain();
+  s.buffer = nb; fl.type = 'lowpass'; fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(60, t + dur);
+  v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(fl); fl.connect(v); v.connect(ac.destination); s.start(t); s.stop(t + dur);
+}
+const SFX = {
+  tick: () => tone(1200, .05, .12), tock: () => tone(800, .05, .1),
+  boom: () => { noise(1.4, .9, 1600); tone(120, 1, .5, 'sawtooth', 30); },
+  ding: () => { tone(880, .4, .12, 'sine'); setTimeout(() => tone(1320, .5, .1, 'sine'), 90); },
+  bad: () => tone(160, .5, .25, 'sawtooth', 70),
+  roll: () => tone(500 + Math.random() * 400, .04, .08),
+  alarm: () => { for (let i = 0; i < 4; i++) setTimeout(() => tone(1000, .12, .2, 'square'), i * 150); },
+  go: () => { tone(660, .15, .15); setTimeout(() => tone(990, .3, .18), 120); },
+  fanfare: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, .35, .12, 'triangle'), i * 110)),
+};
+const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+// 螢幕不要自己暗掉
+let wake = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.started) keepAwake(); });
+
+// ================= 共用畫面 =================
+const V = html => { $('view').innerHTML = html; window.scrollTo(0, 0); };
+const on = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
+function toast(m, ms = 2200) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); }
+function showOv(html) { $('ovBox').innerHTML = html; $('ov').classList.add('show'); }
+function hideOv() { $('ov').classList.remove('show'); }
+function flash(color, ms = 400) { const f = document.createElement('div'); f.className = 'flash'; f.style.background = color; document.body.appendChild(f); f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms }).onfinish = () => f.remove(); }
+const P = () => S.players;
+const nm = i => esc(P()[i].name);
+// 讓大家選人（輸家）
+function pickNames({ title, sub = '', multi = false, all = false, none = false }) {
+  return new Promise(res => {
+    const sel = new Set();
+    showOv(`<h2>${title}</h2>${sub ? `<p class="sub">${sub}</p>` : ''}<p class="sub">${multi ? '可以選好幾個人，選完按確定' : '點名字'}</p>
+      <div class="names" id="pk">${P().map((p, i) => `<button data-i="${i}">${esc(p.name)}</button>`).join('')}</div>
+      ${multi || all || none ? `<div class="row">${none ? '<button id="pNone">沒有人</button>' : ''}${all ? '<button id="pAll">全部人</button>' : ''}${multi ? '<button class="main" id="pOk">確定</button>' : ''}</div>` : ''}`);
+    $('pk').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i;
+      if (!multi) { hideOv(); res([i]); return; }
+      sel.has(i) ? sel.delete(i) : sel.add(i); b.classList.toggle('sel');
+    };
+    on('pAll', () => { hideOv(); res(P().map((_, i) => i)); });
+    on('pNone', () => { hideOv(); res([]); });
+    on('pOk', () => { if (!sel.size) return toast('至少選一個人'); hideOv(); res([...sel]); });
+  });
+}
+function wpick() { const w = WEIGHTS[S.intensity], tot = w.reduce((a, b) => a + b, 0); let r = Math.random() * tot; for (let i = 0; i < 4; i++) { r -= w[i]; if (r < 0) return i; } return 0; }
+const capped = p => S.cap && p.pts >= S.cap;
+function apply(i, a) {
+  const p = P()[i]; p.losses++;
+  if (capped(p)) { p.subs++; return { sub: pick(SUBS), why: '今晚喝到上限了' }; }
+  p.pts += AMT[a].p; return null;
+}
+// 懲罰：一個一個轉輪盤；人很多時直接一張清單
+async function penalty(losers, { fixed = null, title = '' } = {}) {
+  losers = [...new Set(losers)];
+  if (losers.length >= 4) {
+    const a = fixed ?? 0, lines = losers.map(i => { const s = apply(i, a); return `<div><b>${nm(i)}</b><span>${s ? `🙅 ${s.sub}` : `${AMT[a].e} ${AMT[a].n}`}</span></div>`; });
+    persist(); SFX.boom(); buzz([200, 80, 200]);
+    await new Promise(res => { V(`<div class="col"><div class="center"><span class="tag">${title || '一起喝'}</span></div><h2>這些人一起 ${AMT[a].n}！</h2><div class="board">${lines.join('')}</div><button class="main big" id="pDone">喝完了 ✔</button></div>`); on('pDone', res); });
+    return;
+  }
+  for (const i of losers) await penaltyOne(i, fixed, title);
+}
+function penaltyOne(i, fixed, title) {
+  return new Promise(async res => {
+    const p = P()[i];
+    V(`<div class="col"><div class="center"><span class="tag">${title || '輸了'}</span></div>
+      <div class="huge pulse" style="font-size:clamp(40px,13vw,72px)">${nm(i)}</div><p class="sub">命運決定你要喝……</p>
+      <div class="roul" id="rl">${AMT.map(a => `<div><b>${a.e}</b>${a.n}</div>`).join('')}</div>
+      <div id="pRes" class="center" style="min-height:90px"></div><button class="main big" id="pDone" style="visibility:hidden">完成 ✔</button><button class="ghost" id="pNo" style="visibility:hidden">🙅 我不想喝</button></div>`);
+    SFX.boom(); buzz(300); flash('rgba(255,46,61,.55)', 500);
+    const a = fixed ?? wpick(), cells = [...$('rl').children];
+    const steps = 14 + rnd(4) * 4 + ((a - (14 % 4)) + 8) % 4;
+    for (let k = 0; k <= steps; k++) {
+      cells.forEach((c, j) => c.classList.toggle('hi', j === k % 4)); SFX.roll();
+      await sleep(50 + Math.pow(k / steps, 3) * 330);
+    }
+    cells.forEach((c, j) => c.classList.toggle('hi', j === a));
+    const s = apply(i, a); persist();
+    if (s) $('pRes').innerHTML = `<p class="sub">${s.why}，改成：</p><div class="q">🙅 ${s.sub}</div>`;
+    else { $('pRes').innerHTML = `<div class="huge" style="font-size:44px">${AMT[a].e} ${AMT[a].n}！</div>`; if (a === 3) { SFX.fanfare(); flash('rgba(255,160,20,.6)', 700); } else SFX.ding(); }
+    $('pDone').style.visibility = 'visible'; on('pDone', res);
+    if (!s) { $('pNo').style.visibility = 'visible'; runaway($('pNo')); }
+  });
+}
+
+// 「我不喝」按鈕：手指一碰就跑掉，跑累了就認輸
+const TAUNTS = ['想得美 😏', '抓不到～', '大家都要喝！', '別掙扎了', '你跑不掉的 🏃', '再試一次？', '哈哈哈哈哈', '營火在看你喔 🔥', '太慢了吧'];
+function runaway(b) {
+  if (!b) return;
+  let n = 0;
+  const flee = e => {
+    e.preventDefault(); e.stopPropagation(); n++;
+    if (n === 1) { const r = b.getBoundingClientRect(), ph = document.createElement('div'); ph.style.height = r.height + 'px'; b.before(ph); Object.assign(b.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: Math.min(r.width, 260) + 'px', zIndex: 45, margin: 0 }); b.offsetWidth; }
+    if (n >= 9) { b.textContent = '好啦……沒有這個選項 🍺'; b.style.transition = 'transform .7s ease-in, opacity .7s'; b.style.transform = 'scale(0) rotate(720deg)'; b.style.opacity = 0; SFX.bad(); toast('乖乖喝吧 🍻'); setTimeout(() => b.remove(), 750); return; }
+    const W = innerWidth, H = innerHeight, bw = b.offsetWidth, bh = b.offsetHeight, cx = e.clientX || W / 2, cy = e.clientY || H / 2;
+    let x, y, tries = 20;
+    do { x = 10 + Math.random() * (W - bw - 20); y = 70 + Math.random() * (H - bh - 140); } while (Math.hypot(x + bw / 2 - cx, y + bh / 2 - cy) < Math.min(W, H) * .4 && --tries);
+    b.style.transition = 'left .25s cubic-bezier(.2,1.5,.4,1), top .25s cubic-bezier(.2,1.5,.4,1), transform .25s';
+    b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.transform = `rotate(${(Math.random() - .5) * 36}deg) scale(${1 - n * .05})`;
+    b.textContent = TAUNTS[(n - 1) % TAUNTS.length]; SFX.roll(); buzz(20);
+  };
+  b.addEventListener('pointerdown', flee);
+  b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') flee(e); });
+  b.onclick = e => e.preventDefault();
+}
+
+// ================= 小遊戲 =================
+function gameIntro(g, rule, btn = '開始') {
+  return new Promise(res => { V(`<div class="col"><div class="huge" style="font-size:72px">${g.e}</div><h2>${g.n}</h2><div class="card"><div class="q" style="font-size:20px;font-weight:700">${rule}</div></div><button class="main big" id="gGo">${btn}</button><button class="ghost" id="gSkip">換一個遊戲</button></div>`); on('gGo', () => { au(); res(true); }); on('gSkip', () => res(false)); });
+}
+const GAMES = {
+  bomb: { n: '聲音炸彈', e: '💣', async run(g) {
+    if (!await gameIntro(g, '按開始後，把手機<b>一直傳給旁邊的人</b>。<br>滴答聲越來越快……爆炸時拿著手機的人喝！')) return 'skip';
+    const dur = 12000 + Math.random() * 26000, t0 = performance.now();
+    V(`<div class="col" style="min-height:70dvh;justify-content:center"><div class="huge shake" id="bm">💣</div><div class="huge" style="font-size:44px">傳！傳！傳！</div><p class="sub">不要拿著不放</p></div>`);
+    while (performance.now() - t0 < dur) {
+      const p = (performance.now() - t0) / dur; SFX.tick(); buzz(30);
+      document.body.style.background = p > .6 && Math.random() < .5 ? '#3a0606' : '';
+      await sleep(700 - 580 * Math.pow(p, 1.4));
+    }
+    document.body.style.background = ''; SFX.boom(); buzz([500, 100, 500]); flash('#ff2e3d', 900);
+    V(`<div class="col" style="min-height:70dvh;justify-content:center"><div class="huge">💥</div><div class="huge">BOOM</div></div>`); await sleep(900);
+    return [await pickNames({ title: '炸彈在誰手上？' })];
+  } },
+  pass: { n: '數字炸彈', e: '🔢', async run(g) {
+    if (!await gameIntro(g, '炸彈藏在 1～100 之間。照座位順序輪流猜一個數字，範圍會越縮越小，<b>猜中炸彈的人喝！</b>')) return 'skip';
+    let lo = 1, hi = 100, idx = rnd(P().length); const bomb = 2 + rnd(98);
+    lo = 0; hi = 101;
+    return await new Promise(res => {
+      let cur = '';
+      const draw = () => {
+        V(`<div class="col"><div class="center"><span class="tag">輪到</span></div><div class="huge" style="font-size:52px">${nm(idx)}</div>
+          <div class="card center"><div class="sub">炸彈在</div><div class="huge" style="font-size:54px">${lo + 1} ～ ${hi - 1}</div></div>
+          <div class="huge" style="font-size:56px;min-height:70px;color:var(--fire2)">${cur || '　'}</div>
+          <div class="keypad" id="kp">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✔'].map(k => `<button data-k="${k}" ${k === '✔' ? 'class="main"' : ''}>${k}</button>`).join('')}</div></div>`);
+        $('kp').onclick = e => {
+          const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; SFX.tock();
+          if (k === '⌫') cur = cur.slice(0, -1);
+          else if (k === '✔') {
+            const v = +cur; cur = '';
+            if (!(v > lo && v < hi)) { toast(`要猜 ${lo + 1} 到 ${hi - 1} 之間`); SFX.bad(); }
+            else if (v === bomb) { SFX.boom(); buzz([500, 100, 500]); flash('#ff2e3d', 900); return res([idx]); }
+            else { if (v < bomb) lo = v; else hi = v; idx = (idx + 1) % P().length; SFX.ding(); if (hi - lo === 2) toast('只剩一個數字了……', 1800); }
+          } else if (cur.length < 3) cur += k;
+          draw();
+        };
+      };
+      draw();
+    });
+  } },
+  quick: { n: '快問快答', e: '⏱️', async run(g) {
+    const c = pick(QUICK_C);
+    if (!await gameIntro(g, `題目：<br><span style="color:var(--fire2)">${c}</span><br><br>照座位順序，一人說一個，<b>不能重複</b>。說完按大按鈕換下一個，時間會越來越短！`)) return 'skip';
+    let idx = rnd(P().length), lim = 6, count = 0;
+    return await new Promise(res => {
+      let t0, raf, done = false;
+      const end = who => { if (done) return; done = true; cancelAnimationFrame(raf); SFX.alarm(); buzz([300, 100, 300]); flash('#ff2e3d', 700); res([who]); };
+      const draw = () => {
+        V(`<div class="col"><div class="center"><span class="tag">${esc(c)}</span></div><div class="huge" style="font-size:50px">${nm(idx)}</div>
+          <div class="timer"><i id="tb" style="width:100%"></i></div><div class="center sub" id="tt"></div>
+          <button class="main" id="qNext" style="font-size:30px;padding:46px 10px;border-radius:28px">說完了！下一個 ➜</button>
+          <div class="row"><button id="qBad">說錯 / 重複了</button></div><p class="sub">已經說了 ${count} 個</p></div>`);
+        t0 = performance.now();
+        on('qNext', () => { count++; idx = (idx + 1) % P().length; lim = Math.max(2.2, lim - .3); SFX.tick(); draw(); });
+        on('qBad', () => end(idx));
+      };
+      const loop = () => { if (done) return; const left = lim - (performance.now() - t0) / 1000; const tb = $('tb'); if (tb) { tb.style.width = Math.max(0, left / lim * 100) + '%'; $('tt').textContent = left.toFixed(1) + ' 秒'; } if (left <= 0) return end(idx); raf = requestAnimationFrame(loop); };
+      draw(); loop();
+    });
+  } },
+  point: { n: '一起指', e: '👉', async run(g) {
+    const q = pick(POINT_Q);
+    if (!await gameIntro(g, '題目出現後倒數 3 秒，<b>所有人同時指向一個人</b>。被指最多的人喝！', '出題')) return 'skip';
+    V(`<div class="col" style="min-height:60dvh;justify-content:center"><div class="q">${q}</div><div class="huge" id="cd">3</div></div>`);
+    await sleep(1600);
+    for (const n of [3, 2, 1]) { $('cd').textContent = n; SFX.tick(); await sleep(800); }
+    $('cd').textContent = '指！'; SFX.go(); buzz(200); flash('rgba(255,176,0,.5)');
+    await sleep(1300);
+    return await pickNames({ title: '被指最多的是？', sub: esc(q), multi: true });
+  } },
+  reflex: { n: '火焰快手', e: '🔥', async run(g) {
+    if (!await gameIntro(g, '手機放在中間大家看得到的地方。<br>看到 <b>🔥</b> 立刻摸自己的鼻子，<b>最後一個</b>喝！<br>看到別的圖案就亂動的人，也喝！')) return 'skip';
+    V(`<div class="col" style="min-height:70dvh;justify-content:center"><div class="huge" id="rx" style="font-size:150px">　</div><p class="sub" id="rs">準備……</p></div>`);
+    await sleep(1500 + Math.random() * 1500);
+    const decoys = rnd(4);
+    for (let k = 0; k < decoys; k++) { $('rx').textContent = pick(['💧', '❄️', '🌲', '🍺', '⛺', '🔦', '🌙', '🧯']); SFX.tock(); await sleep(450 + Math.random() * 500); $('rx').textContent = '　'; await sleep(600 + Math.random() * 1600); }
+    $('rx').textContent = '🔥'; $('rs').textContent = '摸鼻子！'; SFX.go(); buzz(300); flash('rgba(255,120,20,.7)', 600);
+    await sleep(1500);
+    return await pickNames({ title: '誰最慢？（還有誰亂動？）', multi: true });
+  } },
+  spy: { n: '誰是臥底', e: '🕵️', async run(g) {
+    if (!await gameIntro(g, '手機輪流傳，每個人偷看自己的詞。<b>只有一個人的詞不一樣</b>。<br>每人用一句話描述自己的詞（不能直接說），再投票抓臥底！')) return 'skip';
+    const [a, b] = shuffle(pick(SPY_W)), spy = rnd(P().length);
+    for (let i = 0; i < P().length; i++) {
+      await new Promise(res => { V(`<div class="col" style="min-height:60dvh;justify-content:center"><p class="sub">把手機交給</p><div class="huge" style="font-size:54px">${nm(i)}</div><button class="main big" id="sv">我是 ${nm(i)}，偷看詞</button></div>`); on('sv', res); });
+      await new Promise(res => { V(`<div class="col" style="min-height:60dvh;justify-content:center"><p class="sub">${nm(i)} 的詞是</p><div class="huge">${esc(i === spy ? b : a)}</div><p class="sub">記住了就蓋起來，傳給下一個人</p><button class="big" id="sh">看完了，蓋起來</button></div>`); on('sh', res); });
+    }
+    await new Promise(res => { V(`<div class="col" style="min-height:60dvh;justify-content:center"><h2>開始描述</h2><p class="q" style="font-size:22px">從 <span style="color:var(--fire2)">${nm(rnd(P().length))}</span> 開始，照座位順序，每人一句話描述自己的詞</p><p class="sub">描述完大家討論一下，再一起投票</p><button class="main big" id="vo">開始投票</button></div>`); on('vo', res); });
+    const [v] = await pickNames({ title: '票數最多的是誰？' });
+    if (v === spy) {
+      await new Promise(res => { V(`<div class="col center"><div class="huge">🎯</div><h2>抓到了！</h2><p class="q">${nm(spy)} 就是臥底</p><p class="sub">大家的詞：${esc(a)}・臥底的詞：${esc(b)}</p><button class="main big" id="ok">臥底受罰</button></div>`); on('ok', res); SFX.fanfare(); });
+      return { losers: [spy], fixed: 2, title: '被抓到的臥底' };
+    }
+    await new Promise(res => { V(`<div class="col center"><div class="huge">😈</div><h2>抓錯了！</h2><p class="q">臥底是 ${nm(spy)}</p><p class="sub">大家的詞：${esc(a)}・臥底的詞：${esc(b)}</p><button class="main big" id="ok">除了臥底，全部喝</button></div>`); on('ok', res); SFX.bad(); });
+    return { losers: P().map((_, i) => i).filter(i => i !== spy), fixed: 0, title: '臥底贏了' };
+  } },
+  wheel: { n: '命運輪盤', e: '🎡', async run(g) {
+    if (!await gameIntro(g, '轉到誰，誰就喝。<br>沒有技巧，全靠運氣。', '轉！')) return 'skip';
+    V(`<div class="col"><h2>🎡 命運輪盤</h2><canvas class="wheel" id="wh"></canvas><div class="huge" id="wn" style="font-size:40px;min-height:56px"></div></div>`);
+    const c = $('wh'), d = Math.min(2.5, devicePixelRatio || 1), sz = c.clientWidth; c.width = c.height = sz * d;
+    const x = c.getContext('2d'); x.scale(d, d);
+    const n = P().length, seg = Math.PI * 2 / n, target = rnd(n), cols = ['#d9420b', '#ff8a2a', '#b3260a', '#ffb000', '#8a1c08', '#e8650f'];
+    const drawW = rot => {
+      x.clearRect(0, 0, sz, sz); const r = sz / 2 - 6;
+      for (let i = 0; i < n; i++) {
+        x.beginPath(); x.moveTo(sz / 2, sz / 2); x.arc(sz / 2, sz / 2, r, rot + i * seg, rot + (i + 1) * seg); x.fillStyle = cols[i % cols.length]; x.fill(); x.strokeStyle = '#120806'; x.lineWidth = 2; x.stroke();
+        x.save(); x.translate(sz / 2, sz / 2); x.rotate(rot + (i + .5) * seg); x.fillStyle = '#fff'; x.font = `900 ${Math.max(12, Math.min(18, 140 / n + 4))}px "Noto Sans TC",sans-serif`; x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(P()[i].name.slice(0, 6), r - 12, 0); x.restore();
+      }
+      x.fillStyle = '#fff3e6'; x.beginPath(); x.moveTo(sz / 2 - 14, 2); x.lineTo(sz / 2 + 14, 2); x.lineTo(sz / 2, 30); x.fill();
+      x.fillStyle = '#120806'; x.beginPath(); x.arc(sz / 2, sz / 2, 18, 0, 7); x.fill();
+    };
+    // 讓 target 停在最上方的指針
+    const end = -Math.PI / 2 - (target + .2 + Math.random() * .6) * seg + Math.PI * 2 * (6 + rnd(3));
+    const T = 4200 + Math.random() * 1200, t0 = performance.now(); let lastSeg = -1;
+    await new Promise(res => { const f = () => { const p = Math.min(1, (performance.now() - t0) / T), e = 1 - Math.pow(1 - p, 4), rot = end * e; drawW(rot);
+      const s = Math.floor((((-Math.PI / 2 - rot) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / seg); if (s !== lastSeg) { lastSeg = s; SFX.roll(); $('wn').textContent = P()[s].name; }
+      if (p < 1) requestAnimationFrame(f); else res(); }; f(); });
+    $('wn').textContent = P()[target].name; SFX.boom(); buzz(400); await sleep(1100);
+    return [target];
+  } },
+  dice: { n: '骰子對決', e: '🎲', async run(g) {
+    const [a, b] = shuffle(P().map((_, i) => i)).slice(0, 2);
+    if (!await gameIntro(g, `<span style="color:var(--fire2)">${nm(a)}</span> VS <span style="color:var(--fire2)">${nm(b)}</span><br>各擲兩顆骰子，<b>點數小的喝</b>，平手兩個都喝！`)) return 'skip';
+    const r = {};
+    for (const who of [a, b]) {
+      await new Promise(res => { V(`<div class="col" style="min-height:60dvh;justify-content:center"><div class="huge" style="font-size:48px">${nm(who)}</div><div class="huge" id="dc">🎲🎲</div><button class="main big" id="rl">擲骰子！</button></div>`); on('rl', res); });
+      $('rl').style.visibility = 'hidden';
+      const F = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅']; let d1, d2;
+      for (let k = 0; k < 14; k++) { d1 = rnd(6); d2 = rnd(6); $('dc').textContent = F[d1] + F[d2]; SFX.roll(); await sleep(60 + k * 12); }
+      r[who] = d1 + d2 + 2; SFX.ding(); $('dc').insertAdjacentHTML('afterend', `<div class="huge" style="font-size:44px">${r[who]} 點</div>`); await sleep(1300);
+    }
+    const lose = r[a] === r[b] ? [a, b] : [r[a] < r[b] ? a : b];
+    await new Promise(res => { V(`<div class="col center"><div class="row"><div class="card"><b>${nm(a)}</b><div class="huge" style="font-size:48px">${r[a]}</div></div><div class="card"><b>${nm(b)}</b><div class="huge" style="font-size:48px">${r[b]}</div></div></div><h2>${lose.length > 1 ? '平手！兩個都喝' : nm(lose[0]) + ' 輸了'}</h2><button class="main big" id="ok">受罰</button></div>`); on('ok', res); });
+    return lose;
+  } },
+  truth: { n: '真心話或喝', e: '💬', async run(g) {
+    const who = rnd(P().length), q = pick(TRUTH_Q);
+    if (!await gameIntro(g, `被抽中的是……<br><span style="color:var(--fire2);font-size:32px">${nm(who)}</span><br>老實回答問題，或是<b>直接喝半杯</b>。`, '看問題')) return 'skip';
+    return await new Promise(res => { V(`<div class="col"><div class="center"><span class="tag">${nm(who)} 的問題</span></div><div class="card"><div class="q">${esc(q)}</div></div><button class="main big" id="ok">老實回答了 ✔</button><button class="big" id="no">不敢說，喝！</button></div>`);
+      on('ok', () => { SFX.ding(); toast('勇氣可嘉 👏'); res([]); }); on('no', () => res({ losers: [who], fixed: 2, title: '不敢說的懲罰' })); });
+  } },
+};
+const GAME_IDS = Object.keys(GAMES);
+
+// ================= 突發事件、喝水 =================
+async function runEvent() {
+  const ev = pick(EVENTS);
+  SFX.alarm(); buzz([200, 100, 200, 100, 200]); flash('rgba(255,46,61,.55)', 700);
+  const king = P().reduce((b, p, i) => p.pts > P()[b].pts ? i : b, 0);
+  await new Promise(res => { V(`<div class="col" style="min-height:66dvh;justify-content:center"><div class="center"><span class="tag" style="background:rgba(255,46,61,.25);color:#ff8a8a">⚠️ 突發事件</span></div><div class="q" style="font-size:clamp(28px,8vw,40px)">${ev.t}</div>${ev.king ? `<p class="sub">目前的酒王是：<b style="color:var(--fire2)">${nm(king)}</b></p>` : ''}<button class="main big" id="eGo">${ev.k === 'timer' ? `開始倒數 ${ev.s} 秒` : ev.k === 'all' ? '乾！' : ev.k === 'rand' ? '抽！' : '選出輸的人'}</button></div>`); on('eGo', res); });
+  if (ev.k === 'all') return { losers: P().map((_, i) => i), fixed: 0, title: '敬營火' };
+  if (ev.k === 'rand') { const who = shuffle(P().map((_, i) => i)).slice(0, ev.n); return { losers: who, title: '天選之人' }; }
+  if (ev.k === 'timer') {
+    let caught = null;
+    await new Promise(res => { let left = ev.s; V(`<div class="col" style="min-height:60dvh;justify-content:center"><div class="q" style="font-size:22px">${ev.t}</div><div class="huge" id="ec">${left}</div><button class="big" id="eCaught">抓到了！</button></div>`);
+      const h = setInterval(() => { left--; $('ec') && ($('ec').textContent = left); SFX.tick(); if (left <= 0) { clearInterval(h); res(); } }, 1000);
+      on('eCaught', () => { clearInterval(h); caught = true; res(); }); });
+    SFX.alarm();
+    const who = await pickNames({ title: caught ? '誰犯規了？' : '時間到！有誰犯規？', multi: true, none: true });
+    return { losers: who, title: '突發事件' };
+  }
+  return { losers: await pickNames({ title: '誰要喝？', multi: !!ev.multi, none: !!ev.multi }), title: '突發事件' };
+}
+
+// ================= 主流程 =================
+let busy = false;
+async function nextRound() {
+  if (busy) return; busy = true; au(); keepAwake();
+  try {
+    S.round++; S.sinceEvent++;
+    if (S.round > 1 && S.round % 8 === 1) {
+      await new Promise(res => { V(`<div class="col" style="min-height:66dvh;justify-content:center"><div class="huge">💧</div><h2>喝水時間</h2><p class="q" style="font-size:22px">所有人喝一杯水再繼續！<br>（真的喝，明天才起得來）</p><button class="main big" id="wOk">大家都喝了 ✔</button></div>`); on('wOk', res); SFX.ding(); });
+    }
+    let r;
+    if (S.sinceEvent >= 3 && Math.random() < .35) { S.sinceEvent = 0; r = await runEvent(); }
+    else {
+      const ids = (S.games && S.games.length ? S.games : GAME_IDS).filter(id => GAMES[id]);
+      let id;
+      for (let tries = 0; tries < 20; tries++) { id = pick(ids); if (id !== S.last || ids.length === 1) break; }
+      // 抽遊戲的轉場
+      V(`<div class="col" style="min-height:66dvh;justify-content:center"><p class="sub">第 ${S.round} 輪</p><div class="huge" id="sl" style="font-size:90px">🎲</div><h2 id="sn"></h2></div>`);
+      for (let k = 0; k < 12; k++) { const g = GAMES[pick(GAME_IDS)]; $('sl').textContent = g.e; $('sn').textContent = g.n; SFX.roll(); await sleep(45 + k * 14); }
+      $('sl').textContent = GAMES[id].e; $('sn').textContent = GAMES[id].n; SFX.go(); await sleep(700);
+      S.last = id;
+      r = await GAMES[id].run(GAMES[id]);
+      if (r === 'skip') { S.round--; busy = false; return home(); }
+    }
+    const res = Array.isArray(r) ? { losers: r } : r;
+    if (res.losers && res.losers.length) await penalty(res.losers, res);
+    persist();
+  } catch (e) { console.error(e); }
+  busy = false; home();
+}
+
+function home() {
+  if (!S.started) return setup();
+  const king = P().reduce((b, p, i) => p.pts > P()[b].pts ? i : b, 0), any = P().some(p => p.pts > 0);
+  V(`<div class="top"><div class="t">🔥 營火之夜</div><button id="hBoard">🏆 排行</button><button id="hSet">⚙️</button></div>
+    <h1>第 ${S.round + 1} 輪</h1>
+    <p class="sub">${any ? `目前酒王：👑 <b style="color:var(--fire2)">${nm(king)}</b>（${P()[king].pts} 點）` : '還沒有人喝，準備好了嗎？'}</p>
+    <div class="col" style="margin-top:18px">
+      <button class="main" id="hGo" style="font-size:34px;padding:42px 10px;border-radius:30px">🔥 下一輪</button>
+      <div class="card col"><div class="lbl">這輪要玩哪些？（不選就全部隨機）</div><div class="chips" id="hGames">${GAME_IDS.map(id => `<button data-id="${id}" class="${S.games && S.games.includes(id) ? 'on' : ''}">${GAMES[id].e} ${GAMES[id].n}</button>`).join('')}</div>
+        <div class="row"><button id="hEvent">⚠️ 直接來個突發事件</button></div></div>
+      <div class="note">🍺 抿一口=1 點、一口=2、半杯=4、乾杯=8。每人今晚上限 ${S.cap ? S.cap + ' 點' : '不限'}，到了就自動改做替代懲罰。每 8 輪強制喝水。</div>
+      </div>`);
+  on('hGo', nextRound);
+  on('hBoard', board); on('hSet', setup);
+  $('hGames').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.id; S.games = S.games || []; S.games.includes(id) ? S.games.splice(S.games.indexOf(id), 1) : S.games.push(id); persist(); b.classList.toggle('on'); };
+  on('hEvent', async () => { if (busy) return; busy = true; au(); try { const r = await runEvent(); if (r.losers && r.losers.length) await penalty(r.losers, r); persist(); } catch (e) { console.error(e); } busy = false; home(); });
+}
+function board() {
+  const rows = P().map((p, i) => ({ p, i })).sort((a, b) => b.p.pts - a.p.pts), max = Math.max(1, ...P().map(p => p.pts));
+  showOv(`<h2>🏆 今晚排行</h2><div class="board">${rows.map(({ p, i }, k) => `<div><span style="width:26px">${k === 0 && p.pts ? '👑' : k + 1}</span><b>${nm(i)}</b><span style="text-align:right;min-width:84px">${p.pts} 點<br><small style="color:var(--dim)">輸 ${p.losses}・替代 ${p.subs}</small></span></div><div class="bar" style="width:${p.pts / max * 100}%;padding:0;margin:-4px 0 4px"></div>`).join('')}</div>
+    <button class="main" id="bClose">回去繼續</button>`);
+  on('bClose', hideOv);
+}
+function setup() {
+  const draw = () => {
+    V(`<h1>營火之夜</h1><p class="sub">露營專用・一支手機主持全場<br>輸的人，命運決定你喝多少 🔥</p>
+      <div class="col" style="margin-top:16px">
+        <div class="card col"><div class="lbl">玩家（<b>照座位順時針</b>輸入，數字炸彈、快問快答會照這個順序輪）</div>
+          <div class="plist" id="pl">${P().map((p, i) => `<div class="prow"><input data-i="${i}" value="${esc(p.name)}" maxlength="8"><button data-x="${i}">✕</button></div>`).join('')}</div>
+          <button id="sAdd">＋ 加一個人</button><button class="ghost" id="sNo">🙅 我不能喝酒</button></div>
+        <div class="card col"><div class="lbl">喝多猛？（影響轉盤的機率）</div><div class="seg" id="sInt">${[['mild', '溫和'], ['normal', '正常'], ['crazy', '瘋狂']].map(([k, n]) => `<button data-k="${k}" class="${S.intensity === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+          <div class="lbl">每人今晚上限（到了自動改做替代懲罰）</div><div class="seg" id="sCap">${[[20, '20 點'], [30, '30 點'], [45, '45 點'], [0, '不限']].map(([k, n]) => `<button data-k="${k}" class="${S.cap === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+        <button class="main big" id="sGo">${S.started ? '回到遊戲' : '開始！'}</button>
+        ${S.started ? '<button class="ghost" id="sReset">今晚重新開始（分數歸零）</button>' : ''}
+        <div class="note">🔌 營地可能沒有訊號：出發前先用這支手機打開這頁一次，之後沒網路也能玩。<br>🔦 遊戲中螢幕會保持亮著。<br>😈 這裡沒有「不喝」的選項，大家都得喝。<br>🧯 每人有今晚上限，到了就自動改做替代懲罰。<br>⚠️ 喝酒不開車、不下水，營火旁邊注意安全。</div>
+        </div>`);
+    $('pl').oninput = e => { const i = e.target.dataset.i; if (i != null) { P()[+i].name = e.target.value.trim() || '玩家' + (+i + 1); persist(); } };
+    $('pl').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.x != null) { if (P().length <= 3) return toast('至少要 3 個人'); P().splice(+b.dataset.x, 1); persist(); draw(); }
+    };
+    on('sAdd', () => { if (P().length >= 16) return; P().push({ name: '玩家' + (P().length + 1), pts: 0, losses: 0, subs: 0 }); persist(); draw(); });
+    $('sInt').onclick = e => { const b = e.target.closest('button'); if (b) { S.intensity = b.dataset.k; persist(); draw(); } };
+    $('sCap').onclick = e => { const b = e.target.closest('button'); if (b) { S.cap = +b.dataset.k; persist(); draw(); } };
+    runaway($('sNo'));
+    on('sGo', () => { S.started = true; persist(); au(); keepAwake(); home(); });
+    on('sReset', () => { if (!confirm('分數全部歸零，重新開始？')) return; P().forEach(p => { p.pts = 0; p.losses = 0; p.subs = 0; }); S.round = 0; S.sinceEvent = 0; persist(); draw(); });
+  };
+  draw();
+}
+home();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
