@@ -216,10 +216,27 @@ function connect(c) {
 }
 function send(m) { if (!net) return; m.from = myId; m.k = myId + ':' + (++net.seq); const s = JSON.stringify(m); for (const c of net.clients) if (c.connected) c.publish(net.topic, s, { qos: 0 }); }
 function disconnect() { if (net) for (const c of net.clients) try { c.end(true); } catch (e) {} net = null; }
-function act(a) { if (isHost()) hostAct(myId, a); else send({ type: 'act', ...a }); }
+// 訊息可能在路上掉了：一直重送，直到房主的狀態看得出來收到了（done 回傳 true）
+let pend = [];
+function act(a, done) {
+  if (isHost()) return hostAct(myId, a);
+  send({ type: 'act', ...a });
+  if (done) pend.push({ a, done, n: 0, v: st && st.v });
+}
+setInterval(() => {
+  if (isHost() || !st) return;
+  pend = pend.filter(p => { try { if (p.done(st)) return false; } catch (e) { return false; } if (++p.n > 8) return false; send({ type: 'act', ...p.a }); return true; });
+}, 900);
+const myIdOf = () => myId;
+const inPh = ph => s => s.ph !== ph;
 
 function onMsg(m) {
   if (isHost()) {
+    if (m.type === 'st') {   // 有別人也在當房主：epoch 大的贏，平手看 id
+      const e1 = m.st.epoch || 0, e0 = st.epoch || 0;
+      if (e1 > e0 || (e1 === e0 && m.from < myId)) demote(m.st); else push(true);
+      return;
+    }
     if (m.type === 'join') return hostJoin(m.from, m.name);
     const i = P().findIndex(p => p.id === m.from);
     if (i >= 0) P()[i].seen = hnow();
@@ -228,6 +245,8 @@ function onMsg(m) {
     return;
   }
   if (m.type === 'st') {
+    if (st && (m.st.epoch || 0) < (st.epoch || 0)) return;   // 舊房主的過期狀態，不理
+    lastStAt = Date.now(); $('takeover') && $('takeover').remove();
     const o = m.st.now - Date.now(); offs.push(o); if (offs.length > 12) offs.shift(); off = Math.max(...offs);
     const prev = st; st = m.st;
     if (meIdx() >= 0) LS.set('cn-guest', { code, name: myName });
@@ -237,14 +256,15 @@ function onMsg(m) {
 }
 
 // ================= 房主 =================
-function newState() { return { v: 0, now: Date.now(), ph: 'lobby', round: 0, set: { intensity: 'normal', cap: 30, games: [] }, players: [], last: null, sinceEvent: 0 }; }
-function push(silent) { st.v++; st.now = Date.now(); LS.set('cn-host', { code, st }); send({ type: 'st', st }); if (!silent) render(); }
+function newState() { return { v: 0, epoch: 0, now: Date.now(), ph: 'lobby', round: 0, set: { intensity: 'normal', cap: 30, games: [] }, players: [], last: null, sinceEvent: 0 }; }
+function push(silent) { st.v++; st.now = hnow(); LS.set('cn-host', { code, st }); send({ type: 'st', st }); if (!silent) render(); }
 function hostToast(msg, sfx, ms) { toast(msg, ms); if (sfx) SFX[sfx](); send({ type: 'toast', msg, sfx, ms }); }
 function hostJoin(id, name) {
   name = String(name || '').trim().slice(0, 8) || '玩家';
   let i = P().findIndex(p => p.id === id);
   if (i < 0) i = P().findIndex(p => p.name === name && hnow() - p.seen > 8000);   // 換手機或重開：用名字認回來
-  if (i >= 0) { P()[i].id = id; P()[i].name = name; P()[i].seen = hnow(); }
+  if (i < 0) { let n = name, k = 2; while (P().some(p => p.name === n)) n = name.slice(0, 7) + k++; name = n; }
+  if (i >= 0) { P()[i].id = id; P()[i].seen = hnow(); }
   else { P().push({ id, name, pts: 0, losses: 0, subs: 0, seen: hnow() }); hostToast(`${name} 加入了 🔥`, 'ding'); }
   push();
 }
@@ -255,6 +275,18 @@ function hostCreate() {
   history.replaceState(null, '', location.pathname + '?room=' + code);
   push();
 }
+function demote(newSt) {
+  loops.forEach(clearInterval); loops = []; role = 'guest'; LS.set('cn-host', null);
+  st = newSt; lastStAt = Date.now(); LS.set('cn-guest', { code, name: myName });
+  startGuestTimers(); shownKey = ''; render(); toast('已經有人接手主持了，你現在是玩家');
+}
+function takeOver() {
+  if (!st || isHost()) return;
+  role = 'host'; st.epoch = (st.epoch || 0) + 1; clearInterval(joinTimer); clearInterval(hbTimer); pend = [];
+  const i = meIdx(); if (i >= 0) P()[i].seen = hnow();
+  LS.set('cn-guest', null); startHostLoops(); $('takeover') && $('takeover').remove(); shownKey = ''; push();
+  hostToast(`${myName} 接手主持了 🔥`, 'ding');
+}
 function hostResume(saved) {
   role = 'host'; code = saved.code; st = saved.st; const me = P().find(p => p.id === myId) || P()[0];
   if (me) me.id = myId;
@@ -263,13 +295,14 @@ function hostResume(saved) {
 let loops = [];
 function startHostLoops() {
   loops.forEach(clearInterval);
-  loops = [setInterval(() => { const i = meIdx(); if (i >= 0) P()[i].seen = hnow(); st.now = Date.now(); send({ type: 'st', st }); }, 1000), setInterval(hostTick, 100)];
+  loops = [setInterval(() => { const i = meIdx(); if (i >= 0) P()[i].seen = hnow(); st.now = hnow(); send({ type: 'st', st }); }, 1000), setInterval(hostTick, 100)];
 }
 function genCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 4; i++) s += A[rnd(A.length)]; return s; }
 const others = (i, onl = true) => (onl ? online() : P().map((_, k) => k)).filter(k => k !== i);
 const nextSeat = i => (i + 1) % P().length;
 
 function hostNext() {
+  if (online().length < 2) return hostToast('在線上的人不夠，等大家連回來');
   st.round++; st.sinceEvent++;
   if (st.round > 1 && st.round % 8 === 1 && !st.watered) { st.ph = 'water'; st.watered = true; st.round--; st.sinceEvent--; return push(); }
   st.watered = false;
@@ -301,7 +334,7 @@ function hostAct(id, a) {
     case 'begin': if (host && st.ph === 'lobby') { if (P().length < 2) return toast('至少要 2 個人'); st.ph = 'home'; push(); } break;
     case 'set': if (host) { Object.assign(st.set, a.set); push(); } break;
     case 'seat': if (host && a.i > 0) { const pl = P(); [pl[a.i - 1], pl[a.i]] = [pl[a.i], pl[a.i - 1]]; push(); } break;
-    case 'kick': if (host && P()[a.i] && P()[a.i].id !== myId) { P().splice(a.i, 1); push(); } break;
+    case 'kick': if (host && (st.ph === 'lobby' || st.ph === 'home') && P()[a.i] && P()[a.i].id !== myId) { P().splice(a.i, 1); push(); } break;
     case 'reset': if (host) { P().forEach(p => { p.pts = 0; p.losses = 0; p.subs = 0; }); st.round = 0; st.sinceEvent = 0; st.ph = 'home'; push(); } break;
     case 'next': if (st.ph === 'home') hostNext(); break;
     case 'event': if (host && st.ph === 'home') { st.round++; startEvent(); } break;
@@ -324,6 +357,11 @@ function hostTick() {
   if (!st || !isHost()) return;
   const t = hnow();
   if (st.ph === 'slot' && t >= st.slotEnd) { st.ph = 'intro'; push(); }
+  else if (st.ph === 'pen' && st.pen.group && t - st.pen.t0 > 45000) { st.ph = 'home'; push(); }
+  else if (st.ph === 'pen' && !st.pen.group) {   // 輸的人斷線了：10 秒後自動下一個
+    const cur = st.pen.list[st.pen.k];
+    if (cur && ((t - st.pen.t0 > 10000 && t - (P()[cur.i] || {}).seen > 15000) || t - st.pen.t0 > 30000)) { st.pen.k++; st.pen.t0 = t; if (st.pen.k >= st.pen.list.length) st.ph = 'home'; push(); }
+  }
   else if (st.ph === 'g' && st.g && !st.g.done) {
     const G = GAMES[st.game];
     if (st.g.resAt) { if (t >= st.g.resAt) finish(st.g.losers, st.g.opts || {}); }
@@ -381,7 +419,7 @@ function evAct(ev, i, a, host) {
   if (a.a === 'rt' && ev.k === 'tap' && ev.stage === 'run' && ev.rts[P()[i].id] == null) { ev.rts[P()[i].id] = a.ms; return; }
   if (a.a === 'hit' && ev.k === 'self' && ev.stage === 'run') { ev.hits[i] = 1; return; }
   if (a.a === 'vote' && ev.k === 'vote' && ev.stage === 'vote') { ev.votes[P()[i].id] = a.t; return; }
-  if (a.a === 'pick' && ((ev.stage === 'pick' && host) || (ev.stage === 'king' && i === ev.king))) {
+  if (a.a === 'pick' && ((ev.stage === 'pick' && host) || (ev.stage === 'king' && (i === ev.king || host)))) {
     const losers = ev.stage === 'king' ? [ev.king, a.t[0]] : a.t;
     ev.resAt = hnow(); ev.res = { losers, title: '突發事件' }; return;
   }
@@ -395,14 +433,15 @@ const GAMES = {
     init() { const t = hnow() + 1500; return { holder: pick(online()), prev: -1, start: t, end: t + 15000 + Math.random() * 25000, passes: 0 }; },
     act(g, i, a) { if (a.a !== 'pass' || i !== g.holder || g.boom || hnow() < g.start) return false; const o = others(i).filter(k => k !== g.prev); g.prev = i; g.holder = pick(o.length ? o : others(i, false)); g.passes++; },
     tick(g, t) { if (!g.boom && t >= g.end) { g.boom = 1; g.losers = [g.holder]; g.resAt = t + 2200; return true; } } },
-  pass: { n: '數字炸彈', e: '🔢', rule: '炸彈藏在 1～100 之間。照座位順序，輪到的人<b>在自己手機上猜</b>，範圍越縮越小，猜中炸彈的人喝！',
-    init() { return { lo: 0, hi: 101, bomb: 2 + rnd(98), turn: pick(online()), log: [] }; },
+  pass: { n: '數字炸彈', e: '🔢', tick(g, t) { if (!g.boom && t - (g.tt || 0) > 15000 && g.tt) { const v = g.lo + 1 + rnd(g.hi - g.lo - 1); hostToast(`${P()[g.turn].name} 太久沒猜，幫他猜 ${v}`); this.act(g, g.turn, { a: 'guess', v }); return true; }
+      const p = P()[g.turn]; if (!g.boom && p && t - p.seen > 15000) { let n = nextSeat(g.turn); for (let k = 0; k < P().length && t - P()[n].seen > 15000; k++) n = nextSeat(n); if (n !== g.turn) { g.turn = n; return true; } } }, rule: '炸彈藏在 1～100 之間。照座位順序，輪到的人<b>在自己手機上猜</b>，範圍越縮越小，猜中炸彈的人喝！',
+    init() { return { lo: 0, hi: 101, bomb: 2 + rnd(98), turn: pick(online()), log: [], tt: hnow() }; },
     act(g, i, a) {
       if (a.a !== 'guess' || i !== g.turn || g.boom) return false;
       const v = +a.v; if (!(v > g.lo && v < g.hi)) return false;
       g.log.unshift([i, v]);
       if (v === g.bomb) { g.boom = 1; g.losers = [i]; g.resAt = hnow() + 2200; return; }
-      if (v < g.bomb) g.lo = v; else g.hi = v;
+      if (v < g.bomb) g.lo = v; else g.hi = v; g.tt = hnow();
       let n = nextSeat(i); for (let k = 0; k < P().length && hnow() - P()[n].seen > 15000; k++) n = nextSeat(n); g.turn = n;
     } },
   quick: { n: '快問快答', e: '⏱️', rule: '照座位順序，一人說一個答案，<b>說完在自己手機上按「下一個」</b>。<br>時間越來越短，超時的喝！說錯或重複，任何人都可以按「抓包」',
@@ -423,14 +462,16 @@ const GAMES = {
     act(g, i, a) { if (a.a !== 'rt' || g.stage !== 'run' || g.rts[P()[i].id] != null) return false; g.rts[P()[i].id] = a.ms; },
     tick(g, t) { return g.stage === 'run' && reflexResult(g, t); } },
   spy: { n: '誰是臥底', e: '🕵️', rule: '每個人的手機上會出現一個詞，<b>只有一個人的詞不一樣</b>。<br>輪流用一句話描述（不能直接說），再用手機投票抓臥底！',
-    init() { const w = shuffle(pick(SPY_W)); return { w, spy: pick(online()), stage: 'look', seen: {}, votes: {}, starter: pick(online()) }; },
+    init() { const w = shuffle(pick(SPY_W)); return { w, spy: pick(online()), stage: 'look', seen: {}, votes: {}, starter: pick(online()), t0: hnow() }; },
     act(g, i, a, host) {
       if (a.a === 'seen' && g.stage === 'look') { g.seen[P()[i].id] = 1; if (online().every(k => g.seen[P()[k].id])) g.stage = 'desc'; return; }
+      if (a.a === 'hb') return false;
       if (a.a === 'toVote' && (g.stage === 'desc' || (host && g.stage === 'look'))) { g.stage = 'vote'; g.until = hnow() + 40000; return; }
       if (a.a === 'vote' && g.stage === 'vote') { g.votes[P()[i].id] = a.t; return; }
       return false;
     },
     tick(g, t) {
+      if (g.stage === 'look' && (online().every(k => g.seen[P()[k].id]) || t - g.t0 > 40000)) { g.stage = 'desc'; return true; }
       if (g.stage === 'vote' && voteResult(g, t, g.until)) {
         g.stage = 'result'; g.caught = g.top.length === 1 && g.top[0] === g.spy;
         if (g.caught) { g.losers = [g.spy]; g.opts = { fixed: 2, title: '被抓到的臥底' }; } else { g.losers = P().map((_, k) => k).filter(k => k !== g.spy); g.opts = { fixed: 0, title: '臥底贏了' }; }
@@ -441,11 +482,13 @@ const GAMES = {
     init() { const target = rnd(P().length); return { target, at: hnow() + 600, dur: 4500 + Math.random() * 1000, spins: 6 + rnd(3), frac: .2 + Math.random() * .6 }; },
     tick(g, t) { if (t >= g.at + g.dur + 300 && !g.resAt) { g.losers = [g.target]; g.resAt = t + 1500; return true; } } },
   dice: { n: '骰子對決', e: '🎲', rule: '隨機抽兩個人，<b>在自己手機上擲骰子</b>。<br>點數小的喝，平手兩個都喝！',
-    init() { const [a, b] = shuffle(online()).slice(0, 2); return { a, b, r: {} }; },
+    init() { const [a, b] = shuffle(online()).slice(0, 2); return { a, b, r: {}, t0: hnow() }; },
+    tick(g, t) { if (!g.resAt && t - g.t0 > 20000) { for (const k of [g.a, g.b]) if (!g.r[k]) this.act(g, k, { a: 'roll' }); return true; } },
     act(g, i, a) { if (a.a !== 'roll' || (i !== g.a && i !== g.b) || g.r[i]) return false; g.r[i] = [1 + rnd(6), 1 + rnd(6)]; g.rAt = hnow();
       if (g.r[g.a] && g.r[g.b]) { const sa = g.r[g.a][0] + g.r[g.a][1], sb = g.r[g.b][0] + g.r[g.b][1]; g.losers = sa === sb ? [g.a, g.b] : [sa < sb ? g.a : g.b]; g.resAt = hnow() + 3500; } } },
   truth: { n: '真心話或喝', e: '💬', rule: '抽一個人，老實回答大家手機上的問題，<b>或是直接喝半杯</b>。',
-    init() { return { who: pick(online()), q: pick(TRUTH_Q) }; },
+    init() { return { who: pick(online()), q: pick(TRUTH_Q), t0: hnow() }; },
+    tick(g, t) { if (!g.ans && t - g.t0 > 60000) { this.act(g, g.who, { a: 'truth', drink: true }, true); hostToast('時間到，沒回答就喝！'); return true; } },
     act(g, i, a, host) { if (a.a !== 'truth' || !(i === g.who || host) || g.ans) return false; g.ans = a.drink ? 'drink' : 'ok';
       if (a.drink) { g.losers = [g.who]; g.opts = { fixed: 2, title: '不敢說的懲罰' }; g.resAt = hnow() + 1200; } else { g.losers = []; g.resAt = hnow() + 2500; } } },
 };
@@ -494,14 +537,14 @@ function draw() {
   const ph = st.ph;
   if (ph === 'lobby') return drawLobby();
   if (ph === 'home') return drawHome();
-  if (ph === 'water') { V(`${topBar()}<div class="col" style="min-height:66dvh;justify-content:center"><div class="huge">💧</div><h2>喝水時間</h2><p class="q" style="font-size:22px">所有人喝一杯水再繼續！<br>（真的喝，明天才起得來）</p><button class="main big" id="wOk">大家都喝了 ✔</button></div>`); bindTop(); on('wOk', () => act({ a: 'water' })); SFX.ding(); return; }
+  if (ph === 'water') { V(`${topBar()}<div class="col" style="min-height:66dvh;justify-content:center"><div class="huge">💧</div><h2>喝水時間</h2><p class="q" style="font-size:22px">所有人喝一杯水再繼續！<br>（真的喝，明天才起得來）</p><button class="main big" id="wOk">大家都喝了 ✔</button></div>`); bindTop(); on('wOk', () => act({ a: 'water' }, inPh('water'))); SFX.ding(); return; }
   if (ph === 'slot') {
     V(`<div class="col" style="min-height:66dvh;justify-content:center"><p class="sub">第 ${st.round} 輪</p><div class="huge" id="sl" style="font-size:90px">🎲</div><h2 id="sn"></h2></div>`);
     const G = GAMES[st.game], end = st.slotEnd; let last = 0;
     const f = () => { const left = end - hnow(); if (left > 500) { if (performance.now() - last > 60 + (1700 - left) * .12) { last = performance.now(); const r = GAMES[pick(GAME_IDS)]; $('sl').textContent = r.e; $('sn').textContent = r.n; SFX.roll(); } anim = requestAnimationFrame(f); } else { $('sl').textContent = G.e; $('sn').textContent = G.n; SFX.go(); } };
     f(); return;
   }
-  if (ph === 'intro') { const G = GAMES[st.game]; V(`${topBar()}<div class="col"><div class="huge" style="font-size:72px">${G.e}</div><h2>${G.n}</h2><div class="card"><div class="q" style="font-size:20px;font-weight:700">${G.rule}</div></div><button class="main big" id="gGo">開始！</button>${isHost() ? '<button class="ghost" id="gSkip">換一個遊戲</button>' : ''}</div>`); bindTop(); on('gGo', () => { au(); act({ a: 'start' }); }); on('gSkip', () => act({ a: 'skip' })); return; }
+  if (ph === 'intro') { const G = GAMES[st.game]; V(`${topBar()}<div class="col"><div class="huge" style="font-size:72px">${G.e}</div><h2>${G.n}</h2><div class="card"><div class="q" style="font-size:20px;font-weight:700">${G.rule}</div></div><button class="main big" id="gGo">開始！</button>${isHost() ? '<button class="ghost" id="gSkip">換一個遊戲</button>' : ''}</div>`); bindTop(); on('gGo', () => { au(); act({ a: 'start' }, inPh('intro')); }); on('gSkip', () => act({ a: 'skip' })); return; }
   if (ph === 'pen') return drawPen();
   if (ph === 'ev') return drawEvent();
   if (ph === 'g') return GDRAW[st.game](g, i);
@@ -540,11 +583,12 @@ function drawHome() {
   const king = P().reduce((b, p, k) => p.pts > P()[b].pts ? k : b, 0), any = P().some(p => p.pts > 0), me = P()[meIdx()];
   V(`${topBar()}<h1>第 ${st.round + 1} 輪</h1>
     <p class="sub">${any ? `目前酒王：👑 <b style="color:var(--fire2)">${nm(king)}</b>（${P()[king].pts} 點）` : '還沒有人喝，準備好了嗎？'}<br>你目前 ${me.pts} 點</p>
+    ${isHost() ? '<div class="note" style="border-color:rgba(255,176,0,.5)">👑 你是房主：<b>手機不要鎖螢幕、不要切到別的 App</b>，大家的遊戲都靠你這支在跑。插著行動電源最保險。</div>' : ''}
     <div class="col" style="margin-top:18px"><button class="main" id="hGo" style="font-size:34px;padding:42px 10px;border-radius:30px">🔥 下一輪</button>
     <p class="sub">任何人都可以按，按下去所有人的手機一起開始</p>
     <div class="note">🍺 抿一口=1 點、一口=2、半杯=4、乾杯=8。每人今晚上限 ${st.set.cap ? st.set.cap + ' 點' : '不限'}，到了自動改做替代懲罰。每 8 輪強制喝水。</div>
     <button class="ghost" id="hLeave">離開房間</button></div>`);
-  bindTop(); on('hGo', () => { au(); keepAwake(); act({ a: 'next' }); }); on('hLeave', leave);
+  bindTop(); on('hGo', () => { au(); keepAwake(); act({ a: 'next' }, inPh('home')); }); on('hLeave', leave);
 }
 function drawPen() {
   const pen = st.pen, i = meIdx();
@@ -554,7 +598,7 @@ function drawPen() {
       <div class="board">${pen.list.map(l => `<div><b>${nm(l.i)}${pen.done[l.i] ? ' ✔' : ''}</b><span>${l.sub ? '🙅 ' + l.sub : AMT[l.a].e + ' ' + AMT[l.a].n}</span></div>`).join('')}</div>
       ${mine && !pen.done[i] ? `<button class="main big" id="pDone">我喝完了 ✔</button><button class="ghost" id="pNo">🙅 我不想喝</button>` : '<p class="sub">等大家喝完……</p>'}
       ${isHost() ? '<button id="pAll">大家都喝完了，下一輪</button>' : ''}</div>`);
-    bindTop(); on('pDone', () => act({ a: 'penDone' })); on('pAll', () => act({ a: 'penDone' }));
+    bindTop(); on('pDone', () => act({ a: 'penDone' }, s => s.ph !== 'pen' || !s.pen.group || s.pen.done[meIdx()])); on('pAll', () => act({ a: 'penDone' }));
     if (mine) { SFX.boom(); buzz([200, 80, 200]); runaway($('pNo')); }
     return;
   }
@@ -585,7 +629,7 @@ function drawPen() {
     anim = requestAnimationFrame(f);
   };
   f();
-  on('pDone', () => act({ a: 'penDone', k }));
+  on('pDone', () => act({ a: 'penDone', k }, s => s.ph !== 'pen' || s.pen.k !== k));
 }
 function drawEvent() {
   const ev = st.ev, i = meIdx(), host = isHost();
@@ -594,14 +638,14 @@ function drawEvent() {
     SFX.alarm(); buzz([200, 100, 200, 100, 200]); flash('rgba(255,46,61,.55)', 700);
     const king = P().reduce((b, p, k) => p.pts > P()[b].pts ? k : b, 0);
     V(`${head}${ev.k === 'king' ? `<p class="sub">目前的酒王：<b style="color:var(--fire2)">${nm(king)}</b></p>` : ''}<div class="col" style="margin-top:14px"><button class="main big" id="eGo">${ev.k === 'all' ? '乾！' : ev.k === 'rand' ? '抽！' : '開始'}</button></div>`);
-    bindTop(); on('eGo', () => { au(); act({ a: 'evGo' }); }); return;
+    bindTop(); on('eGo', () => { au(); act({ a: 'evGo' }, s => s.ph !== 'ev' || !s.ev || s.ev.stage !== 'show' || s.ev.resAt); }); return;
   }
   if (ev.k === 'tap') return drawReflex(ev, i, true, head);
   if (ev.k === 'self') {
     const hit = !!(ev.hits || {})[i];
     if (ev.stage === 'result') { V(`${head}<div class="card"><div class="lbl">自首的人</div><div class="q" style="font-size:24px">${Object.keys(ev.hits).map(k => nm(+k)).join('、') || '沒有人'}</div></div>`); bindTop(); return; }
     V(`${head}<div class="col" style="margin-top:12px">${hit ? '<div class="huge" style="font-size:48px">🙋 你中了</div>' : '<button class="main" id="eHit" style="font-size:30px;padding:40px 10px;border-radius:28px">🙋 我中了</button>'}<div class="timer"><i id="tb"></i></div><p class="sub">沒中的人不用按</p></div>`);
-    bindTop(); on('eHit', () => { act({ a: 'hit' }); SFX.tock(); });
+    bindTop(); on('eHit', () => { act({ a: 'hit' }, s => s.ph !== 'ev' || !s.ev || (s.ev.hits || {})[meIdx()]); SFX.tock(); });
     const f = () => { const p = Math.max(0, (ev.until - hnow()) / 10000); if ($('tb')) $('tb').style.width = p * 100 + '%'; if (p > 0) anim = requestAnimationFrame(f); }; f(); return;
   }
   if (ev.k === 'vote') return drawVote(ev, i, head, ev.until);
@@ -615,7 +659,7 @@ function drawEvent() {
   }
   if (ev.k === 'king') {
     V(`${head}${i === ev.king ? `<div class="lbl center">酒王，點一個人陪你喝</div>${namesGrid('eNames', i)}` : `<p class="sub">等酒王 <b style="color:var(--fire2)">${nm(ev.king)}</b> 選人……</p>`}`);
-    bindTop(); if ($('eNames')) $('eNames').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) act({ a: 'pick', t: [+b.dataset.i] }); };
+    bindTop(); if ($('eNames')) $('eNames').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) act({ a: 'pick', t: [+b.dataset.i] }, inPh('ev')); };
   }
 }
 // 投票畫面（一起指、事件投票、臥底投票共用）
@@ -627,7 +671,7 @@ function drawVote(g, i, head, until, excl = -1) {
   }
   const voted = g.votes[myId] != null;
   V(`${head}${voted ? '<div class="huge" style="font-size:40px">✔ 投好了</div><p class="sub">等其他人……</p>' : `<div class="lbl center">點一個人</div>${namesGrid('vNames', excl)}`}<div class="timer"><i id="tb"></i></div>`);
-  bindTop(); if ($('vNames')) $('vNames').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { SFX.tock(); act({ a: 'vote', t: +b.dataset.i }); } };
+  bindTop(); if ($('vNames')) $('vNames').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { SFX.tock(); act({ a: 'vote', t: +b.dataset.i }, s => { const o = s.ph === 'g' ? s.g : s.ev; return !o || !o.votes || o.votes[myId] != null; }); } };
   const total = until - (until - 20000), f = () => { const p = Math.max(0, (until - hnow()) / 20000); if ($('tb')) $('tb').style.width = Math.min(100, p * 100) + '%'; if (p > 0) anim = requestAnimationFrame(f); }; f();
 }
 // 反應畫面（火焰快手、按按鈕事件）
@@ -643,7 +687,7 @@ function drawReflex(g, i, isEvent, head) {
   $('rxArea').addEventListener('pointerdown', () => {
     if (sent) return; sent = true;
     const ms = hnow() < g.fireAt || !shown ? -1 : Math.round(performance.now() - shown);
-    act({ a: 'rt', ms }); $('rs').textContent = ms < 0 ? '🚫 你偷按了！' : `✔ ${(ms / 1000).toFixed(3)} 秒`; SFX.tock(); buzz(30);
+    act({ a: 'rt', ms }, s => !s.g && !s.ev || ((s.g || s.ev).rts || {})[myId] != null || (s.g || s.ev).stage !== 'run'); $('rs').textContent = ms < 0 ? '🚫 你偷按了！' : `✔ ${(ms / 1000).toFixed(3)} 秒`; SFX.tock(); buzz(30);
   });
   const f = () => {
     const t = hnow();
@@ -660,7 +704,7 @@ const GDRAW = {
     const mine = g.holder === i;
     V(mine ? `<div class="col" style="min-height:76dvh;justify-content:center"><div class="huge shake">💣</div><div class="huge" style="font-size:40px;color:#ff6b6b">在你手上！</div><button class="main" id="bPass" style="font-size:34px;padding:44px 10px;border-radius:30px">丟出去 ➜</button></div>`
       : `${topBar()}<div class="col" style="min-height:66dvh;justify-content:center"><div class="huge" style="font-size:80px">💣</div><p class="sub">炸彈在</p><div class="huge" style="font-size:48px">${nm(g.holder)}</div><p class="sub">手上……傳了 ${g.passes} 次</p></div>`);
-    if (mine) { buzz(150); document.body.classList.add('danger'); on('bPass', () => { act({ a: 'pass' }); SFX.whoosh(); $('bPass').disabled = true; }); } else bindTop();
+    if (mine) { buzz(150); document.body.classList.add('danger'); on('bPass', () => { act({ a: 'pass' }, s => s.ph !== 'g' || !s.g || s.g.holder !== meIdx() || s.g.boom); SFX.whoosh(); $('bPass').disabled = true; setTimeout(() => { if ($('bPass')) $('bPass').disabled = false; }, 1500); }); } else bindTop();
     let lastTick = 0;
     const f = () => { const t = hnow(); if (t < g.start) { anim = requestAnimationFrame(f); return; } const p = Math.min(1, (t - g.start) / (g.end - g.start)), gap = 700 - 580 * Math.pow(p, 1.4);
       if (performance.now() - lastTick > gap) { lastTick = performance.now(); SFX.tick(); if (mine) buzz(25); }
@@ -687,7 +731,7 @@ const GDRAW = {
       ${mine ? '<button class="main" id="qNext" style="font-size:30px;padding:46px 10px;border-radius:28px">說完了！下一個 ➜</button>' : '<button class="big" id="qCatch">🚨 抓包！說錯 / 重複</button>'}
       <p class="sub">已經說了 ${g.count} 個</p></div>`);
     bindTop(); if (mine) { buzz(200); SFX.tick(); }
-    on('qNext', () => { act({ a: 'qnext' }); $('qNext').disabled = true; }); on('qCatch', () => act({ a: 'catch' }));
+    on('qNext', () => { act({ a: 'qnext' }, s => s.ph !== 'g' || !s.g || s.g.turn !== meIdx() || s.g.out); $('qNext').disabled = true; setTimeout(() => { if ($('qNext')) $('qNext').disabled = false; }, 1500); }); on('qCatch', () => act({ a: 'catch' }));
     const f = () => { const left = g.lim - (hnow() - g.t0) / 1000; if ($('tb')) { $('tb').style.width = Math.max(0, Math.min(1, left / g.lim)) * 100 + '%'; $('tt').textContent = hnow() < g.t0 ? '準備……' : Math.max(0, left).toFixed(1) + ' 秒'; } if (left > 0) anim = requestAnimationFrame(f); }; f();
   },
   point(g, i) {
@@ -707,7 +751,7 @@ const GDRAW = {
         <button class="big" id="peek">👀 按住偷看</button>${seen ? '<p class="sub">✔ 等其他人看完……</p>' : '<button class="main big" id="sOk">記住了</button>'}${isHost() ? '<button class="ghost" id="sForce">直接開始描述</button>' : ''}</div>`);
       bindTop(); const pk = $('peek'), wd = $('wd');
       pk.addEventListener('pointerdown', () => wd.style.filter = 'none'); ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => pk.addEventListener(ev, () => wd.style.filter = 'blur(14px)'));
-      on('sOk', () => act({ a: 'seen' })); on('sForce', () => act({ a: 'toVote' })); return;
+      on('sOk', () => act({ a: 'seen' }, s => s.ph !== 'g' || !s.g || !s.g.seen || s.g.seen[myId] || s.g.stage !== 'look')); on('sForce', () => act({ a: 'toVote' })); return;
     }
     if (g.stage === 'desc') { V(`${topBar()}<div class="col" style="min-height:60dvh;justify-content:center"><h2>開始描述</h2><p class="q" style="font-size:22px">從 <span style="color:var(--fire2)">${nm(g.starter)}</span> 開始，照座位順序，每人一句話描述自己的詞</p><button class="big" id="peek">👀 再偷看一次我的詞</button><div class="huge" id="wd" style="font-size:36px;visibility:hidden">${esc(word)}</div><button class="main big" id="sVote">描述完了，開始投票</button></div>`);
       bindTop(); const pk = $('peek'); pk.addEventListener('pointerdown', () => $('wd').style.visibility = 'visible'); ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => pk.addEventListener(ev, () => $('wd').style.visibility = 'hidden')); on('sVote', () => act({ a: 'toVote' })); return; }
@@ -737,7 +781,7 @@ const GDRAW = {
     const done = g.r[g.a] && g.r[g.b];
     V(`${topBar()}<div class="col"><h2>🎲 ${nm(g.a)} VS ${nm(g.b)}</h2><div class="row">${side(g.a)}${side(g.b)}</div>
       ${mine ? '<button class="main big" id="rl">擲骰子！</button>' : done ? `<h2>${g.losers.length > 1 ? '平手！兩個都喝' : nm(g.losers[0]) + ' 輸了'}</h2>` : '<p class="sub">等他們擲……</p>'}</div>`);
-    bindTop(); on('rl', () => { $('rl').disabled = true; act({ a: 'roll' }); });
+    bindTop(); on('rl', () => { $('rl').disabled = true; act({ a: 'roll' }, s => s.ph !== 'g' || !s.g || !s.g.r || s.g.r[meIdx()]); });
     if (g.rAt && hnow() - g.rAt < 1500) { SFX.ding(); }
     if (mine) buzz(150);
   },
@@ -747,7 +791,7 @@ const GDRAW = {
     V(`${topBar()}<div class="col"><div class="center"><span class="tag">${mine ? '是你！' : nm(g.who) + ' 的問題'}</span></div><div class="card"><div class="q">${esc(g.q)}</div></div>
       ${mine || isHost() ? `<button class="main big" id="tOk">${mine ? '我老實回答了 ✔' : '他老實回答了 ✔'}</button><button class="big" id="tNo">${mine ? '不敢說，我喝！' : '他不敢說，喝！'}</button>` : '<p class="sub">聽他回答……</p>'}</div>`);
     bindTop(); if (mine) { buzz(300); flash('rgba(255,176,0,.5)'); }
-    on('tOk', () => act({ a: 'truth', drink: false })); on('tNo', () => act({ a: 'truth', drink: true }));
+    on('tOk', () => act({ a: 'truth', drink: false }, s => s.ph !== 'g' || !s.g || s.g.ans)); on('tNo', () => act({ a: 'truth', drink: true }, s => s.ph !== 'g' || !s.g || s.g.ans));
   },
 };
 function board() {
@@ -774,15 +818,27 @@ function welcome() {
   on('wJoin', () => { if (!nameOk()) return; const c = $('wCode').value.trim().toUpperCase(); if (c.length < 4) return toast('輸入 4 位數的房間代碼'); guestJoin(c); });
   runaway($('sNo'));
 }
-let joinTimer = null, hbTimer = null;
+let joinTimer = null, hbTimer = null, lastStAt = 0;
+function startGuestTimers() {
+  const join = () => send({ type: 'join', name: myName });
+  clearInterval(joinTimer); clearInterval(hbTimer);
+  join(); joinTimer = setInterval(() => { if (!st || meIdx() < 0) join(); }, 1500);
+  hbTimer = setInterval(() => {
+    send({ type: 'act', a: 'hb' });
+    const quiet = Date.now() - lastStAt;
+    if (st && quiet > 6000 && quiet < 15000) toast('跟房主的連線不太穩……', 1800);
+    if (st && quiet > 15000 && meIdx() >= 0 && !$('takeover')) {
+      const d = document.createElement('div'); d.id = 'takeover';
+      d.innerHTML = '<div class="card col" style="position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:55;box-shadow:0 10px 40px #000"><b>房主好像斷線了 😱</b><p class="sub" style="text-align:left">等一下，或是由你接手主持（分數都會保留）</p><button class="main" id="toBtn">由我接手主持</button></div>';
+      document.body.appendChild(d); $('toBtn').onclick = takeOver;
+    }
+  }, 3000);
+}
 function guestJoin(c) {
   role = 'guest'; code = c; st = null; shownKey = ''; connect(code);
   history.replaceState(null, '', location.pathname + '?room=' + code);
   V(`<div class="col" style="min-height:70dvh;justify-content:center"><h2>連線中……</h2><p class="sub">正在加入房間 ${esc(code)}</p><button class="ghost" id="lv">取消</button></div>`); on('lv', leave);
-  const join = () => send({ type: 'join', name: myName });
-  clearInterval(joinTimer); clearInterval(hbTimer);
-  join(); joinTimer = setInterval(() => { if (!st || meIdx() < 0) join(); }, 1500);
-  hbTimer = setInterval(() => { send({ type: 'act', a: 'hb' }); if (net && Date.now() - net.heard > 8000 && st) toast('跟房主的連線不太穩……', 1800); }, 4000);
+  startGuestTimers(); keepAwake();
   setTimeout(() => { if (!st) toast('還沒連上……確認代碼對不對、房主還開著', 3500); }, 7000);
 }
 function leave() {
